@@ -25,11 +25,11 @@ A trading journal web application built with JavaScript, HTML, and CSS. This app
 
 ## Getting Started
 
-1. Download or clone this repository.
-2. Open the project folder.
-3. Open `index.html` in your web browser.
-4. Start adding trades and tracking your performance.
-
+1. Open the TradingJournal.html file.
+2. Click the download button to save the file to your computer.
+3. Open the downloaded HTML file in your web browser.
+4. Start tracking your trades!
+   
 No additional installations are required.
 
 
