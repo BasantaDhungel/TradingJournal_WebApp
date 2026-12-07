@@ -1,7 +1,6 @@
 # Trading Journal Web App
 
 A trading journal web application built with JavaScript, HTML, and CSS. This application helps traders track their daily performance, review past trades, and monitor their progress over time.
-_______________________________________________________________________________________________________________________________________________________________________________________________________________________________
 ## Features
 
 - **Daily Profit & Loss:** Track daily trading profits and losses.
