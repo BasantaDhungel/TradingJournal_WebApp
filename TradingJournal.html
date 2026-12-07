@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trading Journal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  /* Layout: single column ledger. Header, equity strip, stats row, then a Calendar or Log view of the same saved entries.
+     Dark by choice: matches the green/red trading-desk look of the original screenshots. */
+  :root{
+    --bg:#0a0d0f;
+    --panel:#101517;
+    --cell:#0d1214;
+    --line:#1f2b2e;
+    --line-strong:#3a4a4e;
+    --text:#e7ecee;
+    --muted:#7d8d91;
+    --faint:#4d5c60;
+    --profit:#35d68c;
+    --profit-bg:#143025;
+    --profit-line:#1f4a35;
+    --loss:#ff6259;
+    --loss-bg:#321a17;
+    --loss-line:#5a2622;
+    --amber:#f2b84b;
+    --mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+    --sans:'Inter',-apple-system,'Segoe UI',Roboto,sans-serif;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;line-height:1.45;}
+  button,input,textarea{font:inherit;color:inherit;}
+  :focus-visible{outline:2px solid var(--amber);outline-offset:2px;}
+
+  .wrap{
+    max-width:940px;margin:0 auto;
+    padding-left:max(16px,env(safe-area-inset-left,0px));
+    padding-right:max(16px,env(safe-area-inset-right,0px));
+    padding-block:26px 64px;
+  }
+
+  /* header */
+  .head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:16px;}
+  .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin:0 0 4px;}
+  h1{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:0;text-wrap:balance;}
+  h1 span{color:var(--profit);}
+  .status{font-family:var(--mono);font-size:11px;color:var(--muted);display:flex;align-items:center;gap:7px;}
+  .status i{width:7px;height:7px;border-radius:50%;background:var(--faint);display:inline-block;}
+  .status.ok i{background:var(--profit);}
+  .status.warn i{background:var(--amber);}
+  .status.bad i{background:var(--loss);}
+
+  /* tabs */
+  .tabs{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;margin-bottom:16px;background:var(--panel);}
+  .tab{background:none;border:0;padding:8px 18px;cursor:pointer;font-weight:600;font-size:12.5px;color:var(--muted);}
+  .tab[aria-pressed="true"]{background:var(--profit);color:#06140d;}
+  .tab:not([aria-pressed="true"]):hover{color:var(--text);}
+
+  /* equity strip */
+  .ticker{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:14px 18px 10px;margin-bottom:12px;}
+  .ticker-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px;}
+  .label{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);}
+  .ticker-val{font-family:var(--mono);font-size:15px;font-weight:600;}
+  .ticker svg{display:block;width:100%;height:56px;}
+
+  /* stats */
+  .stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:22px;}
+  .stat{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:12px;min-width:0;}
+  .stat .label{margin-bottom:7px;font-size:9.5px;letter-spacing:.1em;}
+  .stat-val{font-family:var(--mono);font-size:16px;font-weight:600;line-height:1.1;overflow-wrap:anywhere;}
+  .stat-sub{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-top:4px;}
+  .pos{color:var(--profit);}
+  .neg{color:var(--loss);}
+  .neu{color:var(--text);}
+  @media (max-width:700px){ .stats{grid-template-columns:repeat(2,minmax(0,1fr));} .stats .stat:first-child{grid-column:1/-1;} }
+
+  /* month bar */
+  .monthbar{display:flex;align-items:center;justify-content:center;gap:16px;margin-bottom:14px;}
+  .navbtn{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-size:15px;display:flex;align-items:center;justify-content:center;}
+  .navbtn:hover{border-color:var(--amber);color:var(--amber);}
+  .month-label{font-weight:700;font-size:16px;min-width:150px;text-align:center;letter-spacing:-.01em;}
+
+  /* calendar */
+  .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;}
+  .dow{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);text-align:center;padding-bottom:4px;}
+  .cell{
+    min-height:82px;border-radius:9px;border:1px solid var(--line);background:var(--cell);
+    padding:8px 9px;display:flex;flex-direction:column;justify-content:space-between;align-items:stretch;
+    cursor:pointer;text-align:left;transition:border-color .12s,transform .12s;position:relative;min-width:0;
+  }
+  .cell:hover{border-color:var(--line-strong);transform:translateY(-1px);}
+  .cell.blank{visibility:hidden;pointer-events:none;}
+  .cell.profit{background:var(--profit-bg);border-color:var(--profit-line);}
+  .cell.profit:hover{border-color:var(--profit);}
+  .cell.loss{background:var(--loss-bg);border-color:var(--loss-line);}
+  .cell.loss:hover{border-color:var(--loss);}
+  .cell.today{box-shadow:inset 0 0 0 1px var(--amber);}
+  .daynum{font-family:var(--mono);font-size:11px;color:var(--muted);display:flex;justify-content:space-between;align-items:center;}
+  .cell.profit .daynum,.cell.loss .daynum{color:#c9d3d4;}
+  .note-dot{width:6px;height:6px;border-radius:50%;background:var(--amber);}
+  .pnl{font-family:var(--mono);font-weight:700;font-size:13px;white-space:nowrap;}
+  .wr{font-family:var(--mono);font-size:10px;color:var(--muted);}
+  .cell.profit .wr{color:#7fe0ab;}
+  .cell.loss .wr{color:#ff9891;}
+  .plus{font-size:16px;color:var(--faint);font-weight:300;}
+  @media (max-width:560px){
+    .grid{gap:4px;}
+    .cell{min-height:64px;padding:5px 5px;border-radius:7px;}
+    .pnl{font-size:10px;}
+    .wr{font-size:9px;}
+    .daynum{font-size:10px;}
+  }
+
+  .hint{text-align:center;color:var(--faint);font-family:var(--mono);font-size:11px;margin-top:14px;letter-spacing:.03em;}
+
+  /* log */
+  .log-month{margin-bottom:26px;}
+  .log-month-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:8px;}
+  .log-month-head h2{margin:0;font-size:15px;font-weight:700;}
+  .row{
+    display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:6px 16px;align-items:start;
+    width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    padding:12px 14px;margin-bottom:6px;cursor:pointer;
+  }
+  .row:hover{border-color:var(--line-strong);}
+  .row-date{font-family:var(--mono);font-size:12px;color:var(--muted);padding-top:2px;}
+  .row-meta{font-family:var(--mono);font-size:11px;color:var(--muted);}
+  .row-notes{grid-column:2/3;color:var(--text);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px;}
+  .row-notes.none{color:var(--faint);font-style:italic;}
+  .row-pnl{font-family:var(--mono);font-weight:700;font-size:15px;grid-column:3;grid-row:1;white-space:nowrap;}
+  @media (max-width:560px){
+    .row{grid-template-columns:minmax(0,1fr) auto;}
+    .row-notes{grid-column:1/-1;}
+    .row-meta{grid-column:1/2;}
+  }
+
+  /* modal */
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:20px;z-index:50;}
+  .overlay[hidden]{display:none!important;}
+  .modal{background:var(--panel);border:1px solid var(--line);border-radius:14px;width:100%;max-width:410px;padding:22px;max-height:100%;overflow:auto;}
+  .modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;}
+  .modal-date{font-family:var(--mono);font-size:13px;color:var(--amber);}
+  .closex{background:none;border:0;color:var(--muted);font-size:20px;line-height:1;cursor:pointer;padding:2px 8px;}
+  .closex:hover{color:var(--text);}
+  .field{margin-bottom:13px;}
+  .field label{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin-bottom:5px;}
+  .field input,.field textarea{width:100%;background:#0a0e10;border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:14px;}
+  .field input{font-family:var(--mono);}
+  .field textarea{min-height:96px;resize:vertical;}
+  .field input:focus,.field textarea:focus{border-color:var(--amber);outline:none;}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .err{color:var(--loss);font-size:12.5px;min-height:18px;margin:2px 0 0;}
+  .actions{display:flex;gap:8px;margin-top:12px;}
+  .btn{flex:1;padding:10px;border-radius:8px;border:1px solid var(--line);font-weight:600;font-size:13px;cursor:pointer;background:none;}
+  .btn:disabled{opacity:.55;cursor:default;}
+  .btn-save{background:var(--profit);border-color:var(--profit);color:#06140d;}
+  .btn-save:hover:not(:disabled){filter:brightness(1.08);}
+  .btn-del{color:var(--loss);border-color:var(--loss-line);}
+  .btn-del:hover{background:var(--loss-bg);}
+  .btn-del.armed{background:var(--loss);color:#1a0705;border-color:var(--loss);}
+  .btn-cancel{color:var(--muted);}
+  .btn-cancel:hover{color:var(--text);}
+
+  @media (prefers-reduced-motion:reduce){ .cell{transition:none;} .cell:hover{transform:none;} }
+  .tools{display:flex;flex-direction:column;align-items:flex-end;gap:8px;}
+  .tool-row{display:flex;gap:8px;}
+  .tool-btn{background:var(--panel);border:1px solid var(--line);color:var(--muted);font-family:var(--mono);font-size:11px;padding:7px 11px;border-radius:7px;cursor:pointer;letter-spacing:.03em;}
+  .tool-btn:hover{border-color:var(--amber);color:var(--amber);}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="head">
+    <div>
+      <p class="eyebrow">Daily P&amp;L log</p>
+      <h1>Trading <span>Journal</span></h1>
+    </div>
+    <div class="tools">
+      <div class="tool-row">
+        <button class="tool-btn" id="exportBtn" type="button">Export backup</button>
+        <button class="tool-btn" id="importBtn" type="button">Import backup</button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+      </div>
+      <div class="status" id="status" role="status"><i></i><span id="statusText">Starting…</span></div>
+    </div>
+  </div>
+
+  <div class="tabs" role="group" aria-label="View">
+    <button class="tab" id="tab-cal" aria-pressed="true" type="button">Calendar</button>
+    <button class="tab" id="tab-log" aria-pressed="false" type="button">Log</button>
+  </div>
+
+  <div class="ticker">
+    <div class="ticker-top">
+      <span class="label" id="tickerLabel">Equity curve</span>
+      <span class="ticker-val" id="tickerVal">$0.00</span>
+    </div>
+    <svg id="tickerSvg" viewBox="0 0 600 56" preserveAspectRatio="none" aria-hidden="true"></svg>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div id="main"></div>
+</div>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalDate">
+    <div class="modal-head">
+      <span class="modal-date" id="modalDate"></span>
+      <button class="closex" id="closeX" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div class="field">
+      <label for="f-pnl">Net P&amp;L ($)</label>
+      <input id="f-pnl" type="number" step="0.01" inputmode="decimal" placeholder="e.g. 245.50 or -180">
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label for="f-trades">Trades taken</label>
+        <input id="f-trades" type="number" step="1" min="0" inputmode="numeric" placeholder="0">
+      </div>
+      <div class="field">
+        <label for="f-wins">Winners</label>
+        <input id="f-wins" type="number" step="1" min="0" inputmode="numeric" placeholder="0">
+      </div>
+    </div>
+    <div class="field">
+      <label for="f-notes">Notes</label>
+      <textarea id="f-notes" placeholder="Setup, mistakes, what worked, how you felt…"></textarea>
+    </div>
+    <p class="err" id="err" role="alert"></p>
+    <div class="actions">
+      <button class="btn btn-del" id="delBtn" type="button" hidden>Delete</button>
+      <button class="btn btn-cancel" id="cancelBtn" type="button">Cancel</button>
+      <button class="btn btn-save" id="saveBtn" type="button">Save entry</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  var now = new Date();
+  var state = {
+    entries: {},            // { 'YYYY-MM-DD': {pnl, trades, wins, notes} }
+    month: new Date(now.getFullYear(), now.getMonth(), 1),
+    view: 'cal',
+    loaded: false,
+    col: null,              // this viewer's private collection, or null when saving is unavailable
+    activeKey: null,
+    delArmed: false,
+    saving: false
+  };
+
+  function $(id){ return document.getElementById(id); }
+  function pad(n){ return n < 10 ? '0' + n : '' + n; }
+  function keyOf(y, m, d){ return y + '-' + pad(m + 1) + '-' + pad(d); }
+  function parseKey(k){ var p = k.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  var narrow = window.matchMedia('(max-width: 560px)');
+  function money(n, compact){
+    var sign = n < 0 ? '-' : '';
+    var abs = Math.abs(n);
+    var opts = compact ? {minimumFractionDigits:0, maximumFractionDigits:0} : {minimumFractionDigits:2, maximumFractionDigits:2};
+    return sign + '$' + abs.toLocaleString(undefined, opts);
+  }
+  function cls(n){ return n > 0 ? 'pos' : (n < 0 ? 'neg' : 'neu'); }
+  function winPct(e){ return e.trades > 0 ? Math.round(e.wins / e.trades * 100) : null; }
+
+  function h(tag, props){
+    var el = document.createElement(tag);
+    if(props){
+      for(var k in props){
+        var v = props[k];
+        if(k === 'class') el.className = v;
+        else if(k === 'text') el.textContent = v;
+        else if(k.indexOf('on') === 0) el.addEventListener(k.slice(2), v);
+        else if(v === true) el.setAttribute(k, '');
+        else if(v !== false && v != null) el.setAttribute(k, v);
+      }
+    }
+    for(var i = 2; i < arguments.length; i++){
+      var kid = arguments[i];
+      if(kid == null || kid === false) continue;
+      el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    }
+    return el;
+  }
+
+  /* ---------- status line ---------- */
+  function setStatus(kind, text){
+    var s = $('status');
+    s.className = 'status' + (kind ? ' ' + kind : '');
+    $('statusText').textContent = text;
+  }
+
+  /* ---------- stats ---------- */
+  function calc(list){
+    var r = {net:0, days:list.length, greenDays:0, trades:0, wins:0, best:null, worst:null};
+    list.forEach(function(x){
+      var p = Number(x.e.pnl) || 0;
+      r.net += p;
+      if(p > 0) r.greenDays++;
+      r.trades += Number(x.e.trades) || 0;
+      r.wins += Number(x.e.wins) || 0;
+      if(!r.best || p > r.best.pnl) r.best = {pnl:p, key:x.key};
+      if(!r.worst || p < r.worst.pnl) r.worst = {pnl:p, key:x.key};
+    });
+    return r;
+  }
+  function shortDate(k){ return parseKey(k).toLocaleDateString('en-US', {month:'short', day:'numeric'}); }
+
+  function renderStats(list){
+    var r = calc(list);
+    var wr = r.trades > 0 ? Math.round(r.wins / r.trades * 100) + '%' : '—';
+    var cards = [
+      {label:'Net P&L', val:money(r.net), c:cls(r.net), sub: r.days + (r.days === 1 ? ' trading day' : ' trading days')},
+      {label:'Win rate', val:wr, c:'neu', sub: r.trades > 0 ? r.wins + ' of ' + r.trades + ' trades' : 'no trades logged'},
+      {label:'Green days', val: r.days ? r.greenDays + ' / ' + r.days : '—', c:'neu', sub: r.days ? Math.round(r.greenDays / r.days * 100) + '% of days' : ''},
+      {label:'Best day', val: r.best ? money(r.best.pnl) : '—', c: r.best && r.best.pnl > 0 ? 'pos' : 'neu', sub: r.best ? shortDate(r.best.key) : ''},
+      {label:'Worst day', val: r.worst ? money(r.worst.pnl) : '—', c: r.worst && r.worst.pnl < 0 ? 'neg' : 'neu', sub: r.worst ? shortDate(r.worst.key) : ''}
+    ];
+    var box = $('stats');
+    box.replaceChildren.apply(box, cards.map(function(c){
+      return h('div', {class:'stat'},
+        h('div', {class:'label', text:c.label}),
+        h('div', {class:'stat-val ' + c.c, text:c.val}),
+        h('div', {class:'stat-sub', text:c.sub})
+      );
+    }));
+  }
+
+  /* ---------- equity curve ---------- */
+  function renderTicker(sorted, label){
+    $('tickerLabel').textContent = label;
+    var cum = 0, pts = [0];
+    sorted.forEach(function(x){ cum += Number(x.e.pnl) || 0; pts.push(cum); });
+    var tv = $('tickerVal');
+    tv.textContent = money(cum);
+    tv.className = 'ticker-val ' + cls(cum);
+    var w = 600, hgt = 56, pd = 5;
+    var min = Math.min.apply(null, pts.concat([0])), max = Math.max.apply(null, pts.concat([0]));
+    var range = (max - min) || 1;
+    var step = pts.length > 1 ? (w - 2 * pd) / (pts.length - 1) : 0;
+    function Y(v){ return hgt - pd - ((v - min) / range) * (hgt - 2 * pd); }
+    var d = '';
+    pts.forEach(function(v, i){ d += (i ? 'L' : 'M') + (pd + i * step).toFixed(1) + ',' + Y(v).toFixed(1) + ' '; });
+    var color = cum >= 0 ? '#35d68c' : '#ff6259';
+    var fill = d + 'L' + (pd + (pts.length - 1) * step).toFixed(1) + ',' + hgt + ' L' + pd + ',' + hgt + ' Z';
+    $('tickerSvg').innerHTML =
+      '<line x1="0" y1="' + Y(0).toFixed(1) + '" x2="' + w + '" y2="' + Y(0).toFixed(1) + '" stroke="#2a3538" stroke-width="1" stroke-dasharray="3,3" vector-effect="non-scaling-stroke"></line>' +
+      (pts.length > 1 ? '<path d="' + fill + '" fill="' + color + '" fill-opacity="0.14" stroke="none"></path>' +
+      '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></path>' : '');
+  }
+
+  /* ---------- views ---------- */
+  function monthEntries(){
+    var y = state.month.getFullYear(), m = state.month.getMonth();
+    var prefix = y + '-' + pad(m + 1) + '-';
+    return Object.keys(state.entries).filter(function(k){ return k.indexOf(prefix) === 0; }).sort()
+      .map(function(k){ return {key:k, e:state.entries[k]}; });
+  }
+  function allEntries(){
+    return Object.keys(state.entries).sort().map(function(k){ return {key:k, e:state.entries[k]}; });
+  }
+
+  function render(){
+    $('tab-cal').setAttribute('aria-pressed', state.view === 'cal' ? 'true' : 'false');
+    $('tab-log').setAttribute('aria-pressed', state.view === 'log' ? 'true' : 'false');
+    var main = $('main');
+    if(state.view === 'cal'){
+      var list = monthEntries();
+      renderStats(list);
+      renderTicker(list, 'Equity curve · ' + state.month.toLocaleDateString('en-US', {month:'long'}));
+      main.replaceChildren(buildCalendar());
+    } else {
+      var all = allEntries();
+      renderStats(all);
+      renderTicker(all, 'Equity curve · all time');
+      main.replaceChildren(buildLog(all));
+    }
+  }
+
+  function buildCalendar(){
+    var y = state.month.getFullYear(), m = state.month.getMonth();
+    var firstDow = new Date(y, m, 1).getDay();
+    var dim = new Date(y, m + 1, 0).getDate();
+    var todayKey = keyOf(now.getFullYear(), now.getMonth(), now.getDate());
+    var compact = narrow.matches;
+
+    var bar = h('div', {class:'monthbar'},
+      h('button', {class:'navbtn', type:'button', 'aria-label':'Previous month', text:'←', onclick:function(){ state.month = new Date(y, m - 1, 1); render(); }}),
+      h('div', {class:'month-label', text: state.month.toLocaleDateString('en-US', {month:'long', year:'numeric'})}),
+      h('button', {class:'navbtn', type:'button', 'aria-label':'Next month', text:'→', onclick:function(){ state.month = new Date(y, m + 1, 1); render(); }})
+    );
+
+    var grid = h('div', {class:'grid'});
+    DOW.forEach(function(d){ grid.append(h('div', {class:'dow', text:d})); });
+    for(var i = 0; i < firstDow; i++) grid.append(h('div', {class:'cell blank', 'aria-hidden':'true'}));
+    for(var d = 1; d <= dim; d++){
+      (function(day){
+        var k = keyOf(y, m, day);
+        var e = state.entries[k];
+        var label = parseKey(k).toLocaleDateString('en-US', {weekday:'long', month:'long', day:'numeric'});
+        if(e){
+          var p = Number(e.pnl) || 0;
+          var wp = winPct(e);
+          grid.append(h('button', {class:'cell ' + (p >= 0 ? 'profit' : 'loss') + (k === todayKey ? ' today' : ''), type:'button',
+              'aria-label': label + ', ' + money(p) + (e.notes ? ', has notes' : ''), onclick:function(){ openModal(k); }},
+            h('span', {class:'daynum'}, h('span', {text:String(day)}), e.notes ? h('span', {class:'note-dot', title:'Has notes'}) : null),
+            h('span', {class:'pnl ' + (p >= 0 ? 'pos' : 'neg'), text:money(p, compact)}),
+            h('span', {class:'wr', text: wp === null ? 'no trades' : wp + '% win'})
+          ));
+        } else {
+          grid.append(h('button', {class:'cell' + (k === todayKey ? ' today' : ''), type:'button', 'aria-label':'Add entry for ' + label, onclick:function(){ openModal(k); }},
+            h('span', {class:'daynum'}, h('span', {text:String(day)})),
+            h('span', {class:'plus', text:'+'})
+          ));
+        }
+      })(d);
+    }
+
+    var wrapper = h('div', null, bar, grid);
+    if(state.loaded && monthEntries().length === 0){
+      wrapper.append(h('div', {class:'hint', text:'Nothing logged this month. Click a day to add your first entry.'}));
+    }
+    return wrapper;
+  }
+
+  function buildLog(all){
+    var wrapper = h('div');
+    if(!state.loaded){
+      wrapper.append(h('div', {class:'hint', text:'Loading your saved entries…'}));
+      return wrapper;
+    }
+    if(all.length === 0){
+      wrapper.append(h('div', {class:'hint', text:'No entries yet. Switch to Calendar and click a day to log your first trading day.'}));
+      return wrapper;
+    }
+    var groups = {}, order = [];
+    all.slice().reverse().forEach(function(x){
+      var mk = x.key.slice(0, 7);
+      if(!groups[mk]){ groups[mk] = []; order.push(mk); }
+      groups[mk].push(x);
+    });
+    order.forEach(function(mk){
+      var list = groups[mk];
+      var r = calc(list);
+      var parts = mk.split('-');
+      var title = new Date(+parts[0], +parts[1] - 1, 1).toLocaleDateString('en-US', {month:'long', year:'numeric'});
+      var sec = h('section', {class:'log-month'},
+        h('div', {class:'log-month-head'},
+          h('h2', {text:title}),
+          h('span', {class:'ticker-val ' + cls(r.net), text:money(r.net)})
+        )
+      );
+      list.forEach(function(x){
+        var e = x.e, p = Number(e.pnl) || 0, wp = winPct(e);
+        var dateTxt = parseKey(x.key).toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric'});
+        var meta = (e.trades > 0 ? e.trades + (e.trades === 1 ? ' trade' : ' trades') + ' · ' + e.wins + ' won · ' + wp + '%' : 'no trade count');
+        sec.append(h('button', {class:'row', type:'button', onclick:function(){ openModal(x.key); }},
+          h('span', {class:'row-date', text:dateTxt}),
+          h('span', {class:'row-meta', text:meta}),
+          h('span', {class:'row-pnl ' + cls(p), text:money(p)}),
+          h('span', {class:'row-notes' + (e.notes ? '' : ' none'), text: e.notes ? e.notes : 'No notes for this day'})
+        ));
+      });
+      wrapper.append(sec);
+    });
+    return wrapper;
+  }
+
+  /* ---------- modal ---------- */
+  function openModal(k){
+    state.activeKey = k;
+    state.delArmed = false;
+    var e = state.entries[k];
+    $('modalDate').textContent = parseKey(k).toLocaleDateString('en-US', {weekday:'long', month:'short', day:'numeric', year:'numeric'});
+    $('f-pnl').value = e ? e.pnl : '';
+    $('f-trades').value = e ? e.trades : '';
+    $('f-wins').value = e ? e.wins : '';
+    $('f-notes').value = e ? (e.notes || '') : '';
+    $('err').textContent = '';
+    var del = $('delBtn');
+    del.hidden = !e;
+    del.textContent = 'Delete';
+    del.classList.remove('armed');
+    $('saveBtn').disabled = false;
+    $('overlay').hidden = false;
+    $('f-pnl').focus();
+  }
+  function closeModal(){
+    $('overlay').hidden = true;
+    state.activeKey = null;
+  }
+  function showErr(msg){ $('err').textContent = msg; }
+
+  var KEY = 'tradingJournal.v1';
+  var storageOk = true;
+
+  function persist(){
+    try{
+      localStorage.setItem(KEY, JSON.stringify({app:'trading-journal', version:1, entries:state.entries}));
+      return true;
+    }catch(err){
+      return false;
+    }
+  }
+  function warnNoStorage(){
+    storageOk = false;
+    setStatus('warn', 'Browser storage is blocked. Use Export backup so you don’t lose entries.');
+  }
+
+  function saveEntry(){
+    var pnl = parseFloat($('f-pnl').value);
+    if(isNaN(pnl)){ showErr('Enter the net P&L for this day, for example 245.50 or -180.'); return; }
+    var trades = parseInt($('f-trades').value, 10) || 0;
+    var wins = parseInt($('f-wins').value, 10) || 0;
+    if(wins > trades){ showErr('Winners can’t be more than trades taken.'); return; }
+    var k = state.activeKey;
+    state.entries[k] = {date:k, pnl:pnl, trades:trades, wins:wins, notes:$('f-notes').value.trim(), updatedAt:new Date().toISOString()};
+    if(!persist()) warnNoStorage();
+    closeModal();
+    render();
+  }
+
+  function deleteEntry(){
+    var del = $('delBtn');
+    if(!state.delArmed){
+      state.delArmed = true;
+      del.textContent = 'Confirm delete';
+      del.classList.add('armed');
+      return;
+    }
+    delete state.entries[state.activeKey];
+    if(!persist()) warnNoStorage();
+    closeModal();
+    render();
+  }
+
+  /* ---------- backup files ---------- */
+  var statusTimer = null;
+  function flash(kind, text){
+    setStatus(kind, text);
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(function(){
+      if(storageOk) setStatus('ok', 'Saved on this computer');
+      else warnNoStorage();
+    }, 5000);
+  }
+
+  function exportBackup(){
+    var payload = {app:'trading-journal', version:1, exportedAt:new Date().toISOString(), entries:state.entries};
+    var blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'});
+    var a = document.createElement('a');
+    var t = new Date();
+    a.href = URL.createObjectURL(blob);
+    a.download = 'trading-journal-backup-' + keyOf(t.getFullYear(), t.getMonth(), t.getDate()) + '.json';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1500);
+    flash('ok', 'Backup downloaded');
+  }
+
+  function cleanEntries(obj){
+    var out = {};
+    Object.keys(obj || {}).forEach(function(k){
+      var e = obj[k];
+      if(/^\d{4}-\d{2}-\d{2}$/.test(k) && e && typeof e.pnl === 'number' && isFinite(e.pnl)){
+        var trades = Math.max(0, parseInt(e.trades, 10) || 0);
+        var wins = Math.min(trades, Math.max(0, parseInt(e.wins, 10) || 0));
+        out[k] = {date:k, pnl:e.pnl, trades:trades, wins:wins, notes:typeof e.notes === 'string' ? e.notes : '', updatedAt:e.updatedAt || ''};
+      }
+    });
+    return out;
+  }
+
+  function importBackup(file){
+    var reader = new FileReader();
+    reader.onload = function(){
+      try{
+        var obj = JSON.parse(reader.result);
+        var incoming = cleanEntries(obj.entries || obj);
+        var n = Object.keys(incoming).length;
+        if(n === 0){ flash('bad', 'No journal entries found in that file'); return; }
+        Object.keys(incoming).forEach(function(k){ state.entries[k] = incoming[k]; });
+        if(!persist()) warnNoStorage();
+        render();
+        flash('ok', 'Imported ' + n + (n === 1 ? ' day' : ' days'));
+      }catch(err){
+        flash('bad', 'That file isn’t a Trading Journal backup');
+      }
+    };
+    reader.onerror = function(){ flash('bad', 'Couldn’t read that file'); };
+    reader.readAsText(file);
+  }
+
+  /* ---------- wiring ---------- */
+  $('tab-cal').addEventListener('click', function(){ state.view = 'cal'; render(); });
+  $('tab-log').addEventListener('click', function(){ state.view = 'log'; render(); });
+  $('saveBtn').addEventListener('click', saveEntry);
+  $('delBtn').addEventListener('click', deleteEntry);
+  $('cancelBtn').addEventListener('click', closeModal);
+  $('closeX').addEventListener('click', closeModal);
+  $('overlay').addEventListener('click', function(e){ if(e.target === $('overlay')) closeModal(); });
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && !$('overlay').hidden) closeModal(); });
+  if(narrow.addEventListener) narrow.addEventListener('change', render);
+
+  $('exportBtn').addEventListener('click', exportBackup);
+  $('importBtn').addEventListener('click', function(){ $('importFile').click(); });
+  $('importFile').addEventListener('change', function(e){
+    var f = e.target.files && e.target.files[0];
+    if(f) importBackup(f);
+    e.target.value = '';
+  });
+
+  /* ---------- load saved entries ---------- */
+  try{
+    localStorage.setItem(KEY + '.probe', '1');
+    localStorage.removeItem(KEY + '.probe');
+    var raw = localStorage.getItem(KEY);
+    if(raw){ state.entries = cleanEntries(JSON.parse(raw).entries); }
+    setStatus('ok', 'Saved on this computer');
+  }catch(err){
+    warnNoStorage();
+  }
+  state.loaded = true;
+  render();
+})();
+</script>
+</body>
+</html>
